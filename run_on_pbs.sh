@@ -1,5 +1,5 @@
 #!/bin/bash
-#PBS -q GPU-S
+#PBS -q GPU-1
 #PBS -oe
 #PBS -m be
 
@@ -35,7 +35,7 @@ export PLAMO_STOP_ID_FALLBACK="4"
 
 # vLLM のdtypeや長さ
 export DTYPE="bfloat16"
-export MAX_MODEL_LEN="20000"
+export MAX_MODEL_LEN="4000"
 export DEBUG_LOG=1
 
 # ---- FastAPI（uvicorn）をバックグラウンドで起動 ----

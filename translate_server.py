@@ -21,7 +21,7 @@ DTYPE = cast(
     "Literal['auto', 'half', 'float16', 'bfloat16', 'float', 'float32']",
     os.getenv("DTYPE", "bfloat16"),
 )
-MAX_LEN = int(os.getenv("MAX_MODEL_LEN", "20000"))
+MAX_LEN = int(os.getenv("MAX_MODEL_LEN", "4000"))
 DEBUG_LOG = os.getenv("DEBUG_LOG", "0") == "1"  # 1で詳細ログ
 
 
