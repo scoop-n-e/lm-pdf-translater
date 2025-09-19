@@ -3,13 +3,11 @@
     "pythonPlatform": "All",
     "venv": ".venv",
     "typeCheckingMode": "strict",
-    "include": [
-        "tools"
-    ],
     "exclude": [
         "**/__pycache__",
         ".pytest_cache",
         ".ruff_cache",
-        ".venv"
+        ".venv",
+        "hf-cache"
     ]
 }
