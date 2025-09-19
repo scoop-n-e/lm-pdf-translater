@@ -39,28 +39,6 @@ app = FastAPI(
 )
 
 
-def _dbg(msg: str) -> None:
-    if DEBUG_LOG:
-        print(msg, file=sys.stderr, flush=True)  # noqa: T201
-
-
-def _log_block(req_id: str, label: str, content: str) -> None:
-    """改行を可視化せず、**全文**をそのまま出力.
-
-    長文でも省略なし。
-    """
-    if not DEBUG_LOG:
-        return
-    print(  # noqa: T201
-        f"[{req_id}] ===== {label} (len={len(content)}) =====",
-        file=sys.stderr,
-        flush=True,
-    )
-    # そのまま出力(可視化しない)  # noqa: ERA001
-    print(content, file=sys.stderr, flush=True)  # noqa: T201
-    print(f"[{req_id}] ===== END {label} =====", file=sys.stderr, flush=True)  # noqa: T201
-
-
 # ===== 起動時: トークナイザ & vLLM をロード、停止IDを決定 =====
 def _startup(app: FastAPI) -> None:
     tok = AutoTokenizer.from_pretrained(  # type: ignore[var-annotated]
@@ -68,7 +46,7 @@ def _startup(app: FastAPI) -> None:
     )
     app.state.tokenizer = tok
 
-    # STOP_STR をトークナイズし、BOS を除いた末尾トークンを停止IDに採用
+    # STOP_STR をトークン化し、BOS を除いた末尾トークンを停止IDに採用
     ids: list[int] = cast(
         "list[int]",
         tok.encode(STOP_STR, add_special_tokens=False)  # type: ignore[attr-defined]
@@ -81,9 +59,10 @@ def _startup(app: FastAPI) -> None:
             stop_id = int(tid)
             break
     if stop_id is None:
-        stop_id = 4  # 最後の砦
+        stop_id = 4
     app.state.stop_token_id = stop_id
 
+    # LLMの読み込み
     app.state.llm = LLM(
         model=MODEL_NAME,
         trust_remote_code=True,
@@ -130,79 +109,24 @@ class ChatCompletionsRequest(BaseModel):
 
 
 def _build_plamo_prompt(user_text: str) -> str:
-    """PLaMo 公式の vLLM 例に準拠.
+    """以下の形式のPlamo用プロンプトを作成する.
 
     <|plamo:op|>dataset
     translation
     <|plamo:op|>input lang=English
-    <SOURCE>
+    <入力文>
     <|plamo:op|>output lang=Japanese
-    すでに完全プロンプト(dataset から始まる)の場合は素通し。
-    そうでなければ content を解析して上記形に正規化する。
     """
-    s = (user_text or "").strip()
-
-    # 既に完全プロンプトならそのまま使用
-    if s.lstrip().startswith(f"{STOP_STR}dataset"):
-        return s
-
-    # 解析: 先頭の input 行、output 行、間の原文
-    lines = s.splitlines()
-    input_line = None
-    output_line = None
-    content_lines: list[str] = []
-
-    if lines and lines[0].lower().startswith("input lang="):
-        input_line = lines[0].strip()
-        start_idx = 1
-    else:
-        input_line = "input lang=English"
-        start_idx = 0
-
-    output_idx = None
-    for idx in range(start_idx, len(lines)):
-        if lines[idx].lower().startswith("output lang="):
-            output_idx = idx
-            output_line = lines[idx].strip()
-            break
-
-    if output_line is None:
-        output_line = "output lang=Japanese"
-        content_lines = lines[start_idx:]
-    else:
-        content_lines = lines[start_idx:output_idx]
-
-    source_text = "\n".join(content_lines).rstrip()
+    src_lang = "English"
+    tgt_lang = "Japanese"
 
     return (
-        f"{STOP_STR}dataset\n"
-        f"translation\n"
-        f"{STOP_STR}{input_line}\n"
-        f"{source_text}\n"
-        f"{STOP_STR}{output_line}\n"
+        "<|plamo:op|>dataset\n"
+        "translation\n"
+        f"<|plamo:op|>input lang={src_lang}\n"
+        f"{user_text}\n"
+        f"<|plamo:op|>output lang={tgt_lang}\n"
     )
-
-
-def _guess_translation(text: str) -> str:
-    """ログ用の"翻訳結果の推定".
-
-    - 先頭の 'output lang=...' 行が混ざったら捨てる
-    - STOP_STR が万一混入していたら手前で切る
-    返り値はログ用途のみ。レスポンス本文は変更しない。
-    """
-    t = (text or "").strip()
-    # 先頭に output 行や STOP_STR が残っている場合は落とす
-    while True:
-        if not t:
-            break
-        first = t.splitlines()[0]
-        if first.lower().startswith("output lang=") or first.startswith(STOP_STR):
-            t = "\n".join(t.splitlines()[1:]).lstrip()
-            continue
-        break
-    if STOP_STR in t:
-        t = t.split(STOP_STR, 1)[0].rstrip()
-    return t
 
 
 @app.post("/v1/chat/completions")
@@ -297,3 +221,47 @@ def chat_completions(  # noqa: C901
         },
     }
     return JSONResponse(resp)
+
+
+def _dbg(msg: str) -> None:
+    if DEBUG_LOG:
+        print(msg, file=sys.stderr, flush=True)  # noqa: T201
+
+
+def _log_block(req_id: str, label: str, content: str) -> None:
+    """改行を可視化せず、**全文**をそのまま出力.
+
+    長文でも省略なし
+    """
+    if not DEBUG_LOG:
+        return
+    print(  # noqa: T201
+        f"[{req_id}] ===== {label} (len={len(content)}) =====",
+        file=sys.stderr,
+        flush=True,
+    )
+    # そのまま出力  # noqa: ERA001
+    print(content, file=sys.stderr, flush=True)  # noqa: T201
+    print(f"[{req_id}] ===== END {label} =====", file=sys.stderr, flush=True)  # noqa: T201
+
+
+def _guess_translation(text: str) -> str:
+    """ログ用の"翻訳結果の推定".
+
+    - 先頭の 'output lang=...' 行が混ざったら捨てる
+    - STOP_STR が万一混入していたら手前で切る
+    返り値はログ用途のみ。レスポンス本文は変更しない。
+    """
+    t = (text or "").strip()
+    # 先頭に output 行や STOP_STR が残っている場合は落とす
+    while True:
+        if not t:
+            break
+        first = t.splitlines()[0]
+        if first.lower().startswith("output lang=") or first.startswith(STOP_STR):
+            t = "\n".join(t.splitlines()[1:]).lstrip()
+            continue
+        break
+    if STOP_STR in t:
+        t = t.split(STOP_STR, 1)[0].rstrip()
+    return t
