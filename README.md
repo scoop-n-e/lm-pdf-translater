@@ -20,5 +20,6 @@ uv run pre-commit install
 翻訳したいpdfをプロジェクトルートに置く
 
 ```
-qsub run_on_pbs.sh -M メールアドレス
+qsub -M メールアドレス run_on_pbs.sh
 ```
+
